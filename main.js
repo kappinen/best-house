@@ -1,59 +1,96 @@
-import './style.css';
-import {Map, View} from 'ol';
-import TileLayer from 'ol/layer/Tile';
-import OSM from 'ol/source/OSM';
-import * as proj from 'ol/proj';
-import * as olproj4 from 'ol/proj/proj4';
+import './style.css'
+import {Map, View} from 'ol'
+import TileLayer from 'ol/layer/Tile'
+import OSM from 'ol/source/OSM'
+import * as proj from 'ol/proj'
+import * as olproj4 from 'ol/proj/proj4'
 import proj4 from 'proj4'
-import {bbox as bboxStrategy} from 'ol/loadingstrategy.js';
-import {Vector as VectorLayer} from 'ol/layer.js';
-import VectorSource from 'ol/source/Vector.js';
-import GeoJSON from 'ol/format/GeoJSON.js';
-import {Control, defaults as defaultControls} from 'ol/control.js';
-import {Style, Fill} from 'ol/style';
+import {bbox as bboxStrategy} from 'ol/loadingstrategy.js'
+import {Vector as VectorLayer} from 'ol/layer.js'
+import VectorSource from 'ol/source/Vector.js'
+import GeoJSON from 'ol/format/GeoJSON.js'
+import {Control, defaults as defaultControls} from 'ol/control.js'
+import {Style, Fill} from 'ol/style'
 
+// https://geo.stat.fi/geoserver/wms?&version=1.3.0&service=wms&request=GetCapabilities
+// http://geo.stat.fi/geoserver/postialue/wfs?service=WFS&request=GetCapabilities&version=1.0.0
 
-proj4.defs('EPSG:3067', '+proj=utm +zone=35 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs');
+//TODO: put center and zoom level to cookes and restore at start
+
+proj4.defs('EPSG:3067', '+proj=utm +zone=35 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs')
 olproj4.register(proj4)
-//newProj.setExtent([-3670733.46, 4601971.85, 642319.78, 9362767.00]);
+//newProj.setExtent([-3670733.46, 4601971.85, 642319.78, 9362767.00])
 
-
+// Omistus asuntoja: ($te_omis_as) / $te_taly
+// Ylämpä tuloluokka: ($tr_hy_tul) / $tr_kuty
+// ($ko_al_kork + $ko_yl_kork) / $ko_ika18y
 class QueryControl extends Control {
   
   constructor(opt_options) {
-    const options = opt_options || {};
+    const options = opt_options || {}
 
-    const textarea = document.createElement('textarea');
+    const textarea = document.createElement('textarea')
     textarea.id = 'search-criteria'
     textarea.innerHTML = (document.cookie || options.query).replace('query=', '')
-    
+    textarea.className = 'search-bar ol-unselectable ol-control'
 
-    textarea.className = 'search-bar ol-unselectable ol-control';
-    textarea.onkeydown = function(event) {
-      if(event.key === 'Enter'){
-        return false;
-      } else {
-        return true;
-      }
-    }
-
-    const element = document.createElement('div');
-    element.className = 'search-bar';
-    element.appendChild(textarea);
+    textarea.onkeydown = (event) =>
+      event.key === 'Enter' ? false : true
 
     super({
-      element: element,
+      element: textarea,
       target: options.target,
-    });
+    })
 
-    textarea.addEventListener('keydown', this.handleRotateNorth.bind(this), false);
-    
+    textarea.addEventListener('keydown', this.handleRotateNorth.bind(this), false)
   }
 
   handleRotateNorth(event) {
     if(event.key === 'Enter'){
       this.getMap().updateLayers()
     }  
+  }
+}
+
+class HelpDocument extends Control {
+  constructor(opt_options) {
+    const options = opt_options || {}
+
+    const button = document.createElement('button');
+    button.innerHTML = '?';
+    button.className = 'help-button ol-unselectable ol-control';
+
+    super({
+      element: button,
+      target: options.target,
+    })
+
+    button.addEventListener('click', this.getHelp.bind(this), false)
+  }
+
+  getHelp() {
+    const url = "https://www.stat.fi/static/media/uploads/tup/paavo/paavo2022_pitkakuvaus_fi.pdf"
+    window.open(url, '_blank').focus();
+  }
+}
+
+class InfoBar extends Control {
+  
+
+  constructor(opt_options) {
+    const options = opt_options || {}
+    const textarea = document.createElement('textarea')
+    textarea.id = 'info-bar'
+    textarea.className = 'info-bar ol-unselectable ol-control'
+    textarea.readOnly = true
+    textarea.hidden = true
+
+    super({
+      element: textarea,
+      target: options.target,
+    })
+
+    textarea.addEventListener('focusout', ()=> textarea.hidden = true, false)
   }
 }
 
@@ -66,10 +103,11 @@ const vectorSource = new VectorSource({
       'bbox=' +
       extent.join(',') +
       ',EPSG:3067'
-    );
+    )
   },
   strategy: bboxStrategy,
-});
+})
+
 
 const vectorLayer = new VectorLayer({
   source: vectorSource,
@@ -81,7 +119,7 @@ const vectorLayer = new VectorLayer({
 })
 
 const map = new Map({
-  controls: defaultControls().extend([new QueryControl({query: '$ko_al_kork'})]),
+  controls: defaultControls().extend([new QueryControl({query: '($ko_al_kork + $ko_yl_kork) / $ko_ika18y'}), new HelpDocument(), new InfoBar()]),
   layers: [
     new TileLayer({
       source: new OSM(),
@@ -96,21 +134,15 @@ const map = new Map({
   })
 })
 
-
-function perc2color(perc) {
-  const c = ((perc - 0) / (100 - 0)) * 255
-  return `rgba(${c},0,0,0.7)`;
-}
-
 function isVariableChar(c) {
-  const n = (c || '').charCodeAt(0);
+  const n = (c || '').charCodeAt(0)
   return (n > 47 && n < 58) || (n > 64 && n < 91) || (n > 96 && n < 123) || n === 95
 }
 
 map.updateLayers = function() {
   const criteria = (document.getElementById('search-criteria').value || '')
 
-  document.cookie = `query=${criteria}; path=/`;
+  document.cookie = `query=${criteria}; path=/`
 
   const features = vectorSource.getFeatures()
 
@@ -122,6 +154,7 @@ map.updateLayers = function() {
     var startRecord = false
     var variableName = ''
     var fullQuery = ''
+
     criteria.split('').forEach(c => {
       if (c === '$') {
         startRecord = true
@@ -140,37 +173,40 @@ map.updateLayers = function() {
       fullQuery = fullQuery.concat(feature.get(variableName))
     }
 
-    feature.score = eval(fullQuery) || 0
+    feature.score = Math.max((eval(fullQuery) || 0), 0)
+
     min = Math.min(feature.score, (min || feature.score))
     max = Math.max(feature.score, (max || feature.score))
   })
 
     features.forEach(feature => {
-      feature.nscore = ((feature.score - min) / (max - min)) * 100
+      feature.nscore = (feature.score - min) / (max - min)
       
       const style = new Style({
         fill: new Fill({
-          color: perc2color(feature.nscore)
+          color: `rgba(0,${feature.nscore * 255},0,0.7)`
         })
       })
 
       feature.setStyle(style)
     })
-
-
-  console.log('criteria:' + criteria)
 }
 
 map.on('loadend', function () {
-  document.getElementById('search-criteria').dispatchEvent(new KeyboardEvent('keydown', {'key': 'Enter'}));
-});
+  document.getElementById('search-criteria').dispatchEvent(new KeyboardEvent('keydown', {'key': 'Enter'}))
+})
 
-
-//https://gis.stackexchange.com/questions/310689/making-wms-getfeatureinfo-request-gives-invalidpoint-response
-//https://www.stat.fi/static/media/uploads/tup/paavo/paavo2020_pitkakuvaus_fi.pdf
-//https://gis.stackexchange.com/questions/49247/how-to-change-color-of-a-feature-in-openlayers
 map.on('singleclick', function (evt) {
-  document.getElementById('info').innerHTML = '';
-  const features = vectorSource.getFeatures()
-  document.getElementById('info').innerHTML = features.map(a=> a.get('kunta')).join(",");
-});
+  const feature = map.forEachFeatureAtPixel(evt.pixel, function (feature) {
+    return feature;
+  });
+  
+  const textarea = document.getElementById('info-bar')
+  if (feature !== undefined) {
+    const properties = Object.entries(feature.getProperties()).map(key => `${key[0]}=${key[1]}`).join('\n')
+    textarea.innerHTML = `score: ${feature.score} normilized: ${feature.nscore}\n\n${properties}`
+  }
+
+  textarea.hidden = false
+  textarea.focus()
+})
