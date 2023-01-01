@@ -18,6 +18,7 @@ import {Style, Fill, Stroke} from 'ol/style'
 //TODO: put center and zoom level to cookes and restore at start
 //TODO: Weighted sum model with Min-max feature scaling
 //TODO: popup ? https://openlayers.org/en/latest/examples/popup.html
+//https://laji.fi/map geocoder
 
 proj4.defs('EPSG:3067', '+proj=utm +zone=35 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs')
 olproj4.register(proj4)
@@ -25,7 +26,7 @@ olproj4.register(proj4)
 
 // Omistus asuntoja: ($te_omis_as) / $te_taly
 // Ylämpä tuloluokka: ($tr_hy_tul) / $tr_kuty
-// ($ko_al_kork + $ko_yl_kork) / $ko_ika18y
+// ($ko_yliop + $ko_yl_kork) / $ko_ika18y
 class QueryControl extends Control {
   
   constructor(opt_options) {
@@ -77,7 +78,6 @@ class HelpDocument extends Control {
 }
 
 class InfoBar extends Control {
-  
 
   constructor(opt_options) {
     const options = opt_options || {}
@@ -91,8 +91,6 @@ class InfoBar extends Control {
       element: textarea,
       target: options.target,
     })
-
-    textarea.addEventListener('click', ()=> textarea.hidden = true, false)
   }
 }
 
@@ -121,7 +119,7 @@ const vectorLayer = new VectorLayer({
 })
 
 const map = new Map({
-  controls: defaultControls().extend([new QueryControl({query: '($ko_al_kork + $ko_yl_kork) / $ko_ika18y'}), new HelpDocument(), new InfoBar()]),
+  controls: defaultControls().extend([new QueryControl({query: '($ko_yliop + $ko_yl_kork) / $ko_ika18y'}), new HelpDocument(), new InfoBar()]),
   layers: [
     new TileLayer({
       source: new OSM(),
@@ -191,6 +189,7 @@ map.updateLayers = function() {
       } else if (startRecord && !isVariableChar(c)) {
         fullQuery = fullQuery.concat(feature.get(variableName)).concat(c)
         startRecord = false
+        variableName = ''
       } else {
         fullQuery = fullQuery.concat(c)
       }
@@ -232,3 +231,15 @@ map.on('singleclick', function (evt) {
     textarea.hidden = true
   }
 })
+
+document.onkeyup  =  (event) => {
+  if (event.key === "i") {
+    const textarea = document.getElementById('info-bar')
+    textarea.innerHTML = vectorSource.getFeatures()
+                          .sort((a,b) => b.nscore - a.nscore)
+                          .map(f => `${f.get("postinumeroalue")}, ${f.get("nimi")}, ${f.nscore}`)
+                          .join('\n')
+    textarea.hidden = false
+    textarea.focus()
+  }
+}
