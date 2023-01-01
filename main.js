@@ -10,12 +10,14 @@ import {Vector as VectorLayer} from 'ol/layer.js'
 import VectorSource from 'ol/source/Vector.js'
 import GeoJSON from 'ol/format/GeoJSON.js'
 import {Control, defaults as defaultControls} from 'ol/control.js'
-import {Style, Fill} from 'ol/style'
+import {Style, Fill, Stroke} from 'ol/style'
 
 // https://geo.stat.fi/geoserver/wms?&version=1.3.0&service=wms&request=GetCapabilities
 // http://geo.stat.fi/geoserver/postialue/wfs?service=WFS&request=GetCapabilities&version=1.0.0
 
 //TODO: put center and zoom level to cookes and restore at start
+//TODO: Weighted sum model with Min-max feature scaling
+//TODO: popup ? https://openlayers.org/en/latest/examples/popup.html
 
 proj4.defs('EPSG:3067', '+proj=utm +zone=35 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs')
 olproj4.register(proj4)
@@ -90,7 +92,7 @@ class InfoBar extends Control {
       target: options.target,
     })
 
-    textarea.addEventListener('focusout', ()=> textarea.hidden = true, false)
+    textarea.addEventListener('click', ()=> textarea.hidden = true, false)
   }
 }
 
@@ -139,6 +141,31 @@ function isVariableChar(c) {
   return (n > 47 && n < 58) || (n > 64 && n < 91) || (n > 96 && n < 123) || n === 95
 }
 
+function safe(value, defaultValue) {
+  return (value == undefined || isNaN(value)) ? defaultValue : value
+}
+
+function colorScale(perc) {
+  var r,g = 0
+  if (perc < 0.5) {
+      r = 255
+      g = 255 * perc
+  } else {
+      g = 255
+      r = 255 * (1 - perc)
+  }
+
+  return new Style({
+    fill: new Fill({
+      color: `rgba(${r},${g},0,0.7)`
+    }),
+    stroke: new Stroke({
+      color: 'rgba(0,0,0,1)',
+      width: 1.25,
+    })
+  })
+}
+
 map.updateLayers = function() {
   const criteria = (document.getElementById('search-criteria').value || '')
 
@@ -173,23 +200,17 @@ map.updateLayers = function() {
       fullQuery = fullQuery.concat(feature.get(variableName))
     }
 
-    feature.score = Math.max((eval(fullQuery) || 0), 0)
+    const score = eval(fullQuery)
+    feature.score = Math.max(safe(score, 0), 0)
 
-    min = Math.min(feature.score, (min || feature.score))
-    max = Math.max(feature.score, (max || feature.score))
+    min = Math.min(feature.score, safe(min, feature.score))
+    max = Math.max(feature.score, safe(max, feature.score))
   })
 
-    features.forEach(feature => {
-      feature.nscore = (feature.score - min) / (max - min)
-      
-      const style = new Style({
-        fill: new Fill({
-          color: `rgba(0,${feature.nscore * 255},0,0.7)`
-        })
-      })
-
-      feature.setStyle(style)
-    })
+  features.forEach(feature => {
+    feature.nscore = (feature.score - min) / (max - min)
+    feature.setStyle(colorScale(feature.nscore))
+  })
 }
 
 map.on('loadend', function () {
@@ -205,8 +226,9 @@ map.on('singleclick', function (evt) {
   if (feature !== undefined) {
     const properties = Object.entries(feature.getProperties()).map(key => `${key[0]}=${key[1]}`).join('\n')
     textarea.innerHTML = `score: ${feature.score} normilized: ${feature.nscore}\n\n${properties}`
+    textarea.hidden = false
+    textarea.focus()
+  } else {
+    textarea.hidden = true
   }
-
-  textarea.hidden = false
-  textarea.focus()
 })
