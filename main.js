@@ -150,11 +150,6 @@ const map = new Map({
   })
 })
 
-function isVariableChar(c) {
-  const n = (c || '').charCodeAt(0)
-  return (n > 47 && n < 58) || (n > 64 && n < 91) || (n > 96 && n < 123) || n === 95
-}
-
 const VARIABLE_PATTERN = /\$([A-Za-z0-9_]+)/g
 const NUMBER_PATTERN = /^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/
 const NUMBER_TOKEN_PATTERN = /(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?|[-+*/()]/g
@@ -226,7 +221,7 @@ function evaluateCriteria(criteria, getField) {
 }
 
 function safe(value, defaultValue) {
-  return (value == undefined || isNaN(value)) ? defaultValue : value
+  return (value == undefined || !Number.isFinite(value)) ? defaultValue : value
 }
 
 function colorScale(perc) {
