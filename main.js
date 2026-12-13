@@ -93,6 +93,101 @@ class HelpDocument extends Control {
   }
 }
 
+// Maps a normalized score to the 0..1 input of colorScale using the
+// worst/best handles. A non-positive span (handles crossed or equal) uses the
+// worst handle as the single value: 0 -> red, 1 -> green.
+function rangeToT(nscore, worst, best) {
+  const span = best - worst
+  if (!(span > 0)) return Math.min(Math.max(worst, 0), 1)
+  const t = (nscore - worst) / span
+  return t < 0 ? 0 : t > 1 ? 1 : t
+}
+
+class RangeControl extends Control {
+
+  constructor(opt_options) {
+    const options = opt_options || {}
+
+    const panel = document.createElement('div')
+    panel.className = 'range-bar ol-unselectable ol-control'
+    panel.setAttribute('aria-label', 'Score colour range')
+
+    const worst = document.createElement('input')
+    worst.type = 'range'
+    worst.id = 'range-worst'
+    worst.min = '0'
+    worst.max = '1'
+    worst.step = '0.01'
+    worst.value = '0'
+    worst.setAttribute('aria-label', 'worst score')
+
+    const best = document.createElement('input')
+    best.type = 'range'
+    best.id = 'range-best'
+    best.min = '0'
+    best.max = '1'
+    best.step = '0.01'
+    best.value = '1'
+    best.setAttribute('aria-label', 'best score')
+
+    for (const [input, text, numId] of [[worst, 'worst', 'range-worst-value'], [best, 'best', 'range-best-value']]) {
+      const label = document.createElement('label')
+      label.htmlFor = input.id
+      label.textContent = text
+
+      const num = document.createElement('input')
+      num.type = 'text'
+      num.inputMode = 'decimal'
+      num.autocomplete = 'off'
+      num.id = numId
+      num.min = '0'
+      num.max = '1'
+      num.step = '0.01'
+      num.value = input.value
+      num.setAttribute('aria-label', `${text} score value`)
+
+      panel.append(label, input, num)
+
+      // Slider is the source of truth; the number only mirrors it.
+      input.addEventListener('input', () => {
+        num.value = input.value
+        applyRange()
+      })
+
+      // Typing moves the slider live only when the text is a complete number
+      // inside 0..1. Partial ("0.", "-"), empty or out-of-range text is left
+      // alone, both in the field and on the map, so the user's keystrokes survive.
+      num.addEventListener('input', () => {
+        const text = num.value.trim()
+        if (text === '' || !/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(text)) return
+        const parsed = Number(text)
+        if (!Number.isFinite(parsed) || parsed < 0 || parsed > 1) return
+        input.value = String(parsed)
+        applyRange({ sync: false })
+      })
+
+      // A committed value (Enter, arrows, blur) is clamped and written into
+      // both controls; an unusable field falls back to the slider's value.
+      const commit = () => {
+        const parsed = Number(num.value.trim())
+        const clamped = num.value.trim() !== '' && Number.isFinite(parsed)
+          ? Math.min(Math.max(parsed, 0), 1)
+          : Number(input.value)
+        input.value = String(clamped)
+        num.value = String(clamped)
+        applyRange()
+      }
+      num.addEventListener('change', commit)
+      num.addEventListener('blur', commit)
+    }
+
+    super({
+      element: panel,
+      target: options.target,
+    })
+  }
+}
+
 class InfoBar extends Control {
 
   constructor(opt_options) {
@@ -135,7 +230,7 @@ const vectorLayer = new VectorLayer({
 })
 
 const map = new Map({
-  controls: defaultControls().extend([new QueryControl({query: '($ko_yliop + $ko_yl_kork) / $ko_ika18y'}), new HelpDocument(), new InfoBar()]),
+  controls: defaultControls().extend([new QueryControl({query: '($ko_yliop + $ko_yl_kork) / $ko_ika18y'}), new HelpDocument(), new InfoBar(), new RangeControl()]),
   layers: [
     new TileLayer({
       source: new OSM(),
@@ -265,7 +360,35 @@ map.updateLayers = function() {
 
   features.forEach(feature => {
     feature.nscore = max === min ? 0 : (feature.score - min) / (max - min)
-    feature.setStyle(colorScale(feature.nscore))
+  })
+  applyRange()
+}
+
+// Point each number field at its slider value (sliders stay the source of truth).
+function syncRangeNumbers() {
+  for (const [sliderId, numId] of [['range-worst', 'range-worst-value'], ['range-best', 'range-best-value']]) {
+    const slider = document.getElementById(sliderId)
+    const num = document.getElementById(numId)
+    if (slider && num) num.value = slider.value
+  }
+}
+
+// Recolour every feature from its stored nscore and the range handles.
+// Never refetches and never writes the query cookie. `sync: false` leaves the
+// number fields alone, so typing into one is not overwritten.
+function applyRange({ sync = true } = {}) {
+  const worstEl = document.getElementById('range-worst')
+  const bestEl = document.getElementById('range-best')
+  if (!worstEl || !bestEl) return
+  if (sync) syncRangeNumbers()
+
+  // Treat the two handles as unordered bounds.
+  const lo = Math.min(Number(worstEl.value), Number(bestEl.value))
+  const hi = Math.max(Number(worstEl.value), Number(bestEl.value))
+
+  vectorSource.getFeatures().forEach(feature => {
+    const n = Number.isFinite(feature.nscore) ? feature.nscore : 0
+    feature.setStyle(colorScale(rangeToT(n, lo, hi)))
   })
 }
 

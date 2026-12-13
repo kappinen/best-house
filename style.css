@@ -10,3 +10,49 @@ html, body {
   bottom: 0;
   width: 100%;
 }
+
+/* Score colour range: two handles, stacked label + slider per row. */
+.range-bar {
+  bottom: 3.25em;
+  left: .5em;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 2px 6px;
+  padding: 4px 6px;
+  max-width: 180px;
+  font: 12px/1.2 system-ui, sans-serif;
+  color: #333;
+}
+
+.range-bar label {
+  margin: 0;
+}
+
+.range-bar input[type="range"] {
+  width: 96px;
+  height: 20px;
+  margin: 0;
+  accent-color: #1d4ed8;
+}
+
+.range-bar input[type="range"]:focus-visible {
+  outline: 2px solid #1d4ed8;
+  outline-offset: 2px;
+}
+
+.range-bar input[type="number"] {
+  width: 4.5ch;
+  height: 20px;
+  margin: 0;
+  padding: 0 2px;
+  font: inherit;
+  text-align: right;
+  border: 1px solid #858e9a;
+  border-radius: 4px;
+}
+
+.range-bar input[type="number"]:focus-visible {
+  outline: 2px solid #1d4ed8;
+  outline-offset: 2px;
+}
