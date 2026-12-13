@@ -156,8 +156,8 @@ function isVariableChar(c) {
 }
 
 const VARIABLE_PATTERN = /\$([A-Za-z0-9_]+)/g
-const NUMBER_PATTERN = /^[0-9]+(?:\.[0-9]+)?(?:e[+-]?[0-9]+)?$/i
-const ALLOWED_CHARS_PATTERN = /^[0-9eE+\-*/().\s]*$/
+const NUMBER_PATTERN = /^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/
+const NUMBER_TOKEN_PATTERN = /(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?|[-+*/()]/g
 
 // Resolves $field references by number, then evaluates arithmetic only.
 // Anything outside numbers, + - * / ( ) and $field yields NaN (never throws).
@@ -167,13 +167,8 @@ function evaluateCriteria(criteria, getField) {
     return Number.isFinite(value) ? String(value) : '0'
   })
 
-  const withoutNumbers = expr.replace(/(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/g, ' ')
-  if (!ALLOWED_CHARS_PATTERN.test(withoutNumbers)) {
-    return NaN
-  }
-
-  const tokens = expr.match(/\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?|[-+*/()]/g) || []
-  if (tokens.length === 0) {
+  const tokens = expr.match(NUMBER_TOKEN_PATTERN) || []
+  if (tokens.length === 0 || tokens.join('') !== expr.replace(/\s+/g, '')) {
     return NaN
   }
 
@@ -326,7 +321,10 @@ geocoder.on('addresschosen', function(evt){
       coord = evt.coordinate,
       address = evt.address;
 
-  overlay.getElement().textContent = address.formatted;
+  // address.formatted is an HTML fragment; render it as plain text, never on a live element.
+  const parsed = document.implementation.createHTMLDocument('').createElement('div');
+  parsed.innerHTML = address.formatted;
+  overlay.getElement().textContent = parsed.textContent;
   overlay.setPosition(coord);
 });
 
