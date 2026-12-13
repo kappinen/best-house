@@ -11,11 +11,13 @@ html, body {
   width: 100%;
 }
 
-/* Score colour range: a popover under the right column (reset at top 0,
-   `range` at 1.75em), right-aligned and closed on load. */
+/* Score colour range: a popover under the right column. Reset spans 1-25 px,
+   `range` 30-54 px, so 66 px clears the second button by 12 px. The offset is
+   in px: an `em` here resolves against the panel's own 12px font, not the
+   buttons' 16px. Right-aligned and closed on load. */
 .range-panel {
   position: absolute;
-  top: 4em;
+  top: 66px;
   right: .5em;
   box-sizing: border-box;
   display: none;
