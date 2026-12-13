@@ -29,3 +29,10 @@ npm run serve  # preview the built dist/
 ## Data
 
 Postal code polygons come from `https://geo.stat.fi/geoserver/postialue/wfs` (GeoServer WFS, EPSG:3067). A network connection to `geo.stat.fi` is required; the layer is empty offline. The request is CORS-open (`Access-Control-Allow-Origin: *`).
+
+## Data and licences
+
+- Postcode polygons and statistics: Statistics Finland (Tilastokeskus), Paavo 2022, licence CC BY 4.0.
+  Citation: `Postinumeroaluerajat, Tilastokeskus. Aineisto on ladattu Tilastokeskuksen rajapintapalvelusta 2026-12-13 lisenssillä CC BY 4.0.`
+- Basemap tiles: © OpenStreetMap contributors, ODbL.
+- Application code: GNU GPL-3.0, see `LICENSE`.

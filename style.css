@@ -279,3 +279,31 @@ body .ol-geocoder.gcd-gl-container {
   outline: 2px solid #1d4ed8;
   outline-offset: -2px;
 }
+
+/* Data credit: fixed bottom-left, same 11px translucent box as the controls.
+   Bottom-left is free in every state (geocoder, zoom, help and attribution are
+   right or top; the info bar starts at 78% height). The horizontal gap to the
+   info bar and to a right-attribution stays clear at 800x600 and 1280x800. */
+#data-credit {
+  position: fixed;
+  left: .5em;
+  bottom: .5em;
+  z-index: 1;
+  margin: 0;
+  padding: 3px 6px;
+  font: 11px/1.2 system-ui, sans-serif;
+  color: #333;
+  background-color: rgba(255, 255, 255, 0.7);
+  border-radius: 4px;
+}
+
+#data-credit a {
+  color: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+#data-credit a:focus-visible {
+  outline: 2px solid #1d4ed8;
+  outline-offset: 1px;
+}
