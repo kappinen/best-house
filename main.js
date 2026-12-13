@@ -1,4 +1,5 @@
 import './style.css'
+import 'ol-geocoder/dist/ol-geocoder.css'
 import {Map, View} from 'ol'
 import TileLayer from 'ol/layer/Tile'
 import OSM from 'ol/source/OSM'
@@ -11,6 +12,8 @@ import VectorSource from 'ol/source/Vector.js'
 import GeoJSON from 'ol/format/GeoJSON.js'
 import {Control, defaults as defaultControls} from 'ol/control.js'
 import {Style, Fill, Stroke} from 'ol/style'
+import Overlay from 'ol/Overlay.js';
+import Geocoder from 'ol-geocoder/dist/ol-geocoder'
 
 // https://geo.stat.fi/geoserver/wms?&version=1.3.0&service=wms&request=GetCapabilities
 // http://geo.stat.fi/geoserver/postialue/wfs?service=WFS&request=GetCapabilities&version=1.0.0
@@ -27,6 +30,21 @@ olproj4.register(proj4)
 // Omistus asuntoja: ($te_omis_as) / $te_taly
 // Ylämpä tuloluokka: ($tr_hy_tul) / $tr_kuty
 // ($ko_yliop + $ko_yl_kork) / $ko_ika18y
+
+function readQueryCookie() {
+  const match = document.cookie.match(/(?:^|;\s*)query=([^;]*)/)
+  if (!match) return undefined
+  try {
+    return decodeURIComponent(match[1])
+  } catch {
+    return undefined
+  }
+}
+
+function writeQueryCookie(value) {
+  document.cookie = `query=${encodeURIComponent(value)}; path=/; max-age=31536000`
+}
+
 class QueryControl extends Control {
   
   constructor(opt_options) {
@@ -34,11 +52,8 @@ class QueryControl extends Control {
 
     const textarea = document.createElement('textarea')
     textarea.id = 'search-criteria'
-    textarea.innerHTML = (document.cookie || options.query).replace('query=', '')
+    textarea.innerHTML = readQueryCookie() ?? options.query
     textarea.className = 'search-bar ol-unselectable ol-control'
-
-    textarea.onkeydown = (event) =>
-      event.key === 'Enter' ? false : true
 
     super({
       element: textarea,
@@ -50,6 +65,7 @@ class QueryControl extends Control {
 
   handleRotateNorth(event) {
     if(event.key === 'Enter'){
+      event.preventDefault()
       this.getMap().updateLayers()
     }  
   }
@@ -98,7 +114,7 @@ const vectorSource = new VectorSource({
   format: new GeoJSON(),
   url: function (extent) {
     return (
-      'http://geo.stat.fi/geoserver/postialue/wfs?' +
+      'https://geo.stat.fi/geoserver/postialue/wfs?' +
       'request=GetFeature&service=WFS&version=2.0.0&typeName=postialue:pno_tilasto_2022&outputFormat=application/json&srsname=EPSG:3067&' +
       'bbox=' +
       extent.join(',') +
@@ -139,6 +155,81 @@ function isVariableChar(c) {
   return (n > 47 && n < 58) || (n > 64 && n < 91) || (n > 96 && n < 123) || n === 95
 }
 
+const VARIABLE_PATTERN = /\$([A-Za-z0-9_]+)/g
+const NUMBER_PATTERN = /^[0-9]+(?:\.[0-9]+)?(?:e[+-]?[0-9]+)?$/i
+const ALLOWED_CHARS_PATTERN = /^[0-9eE+\-*/().\s]*$/
+
+// Resolves $field references by number, then evaluates arithmetic only.
+// Anything outside numbers, + - * / ( ) and $field yields NaN (never throws).
+function evaluateCriteria(criteria, getField) {
+  const expr = criteria.replace(VARIABLE_PATTERN, (_, name) => {
+    const value = Number(getField(name))
+    return Number.isFinite(value) ? String(value) : '0'
+  })
+
+  const withoutNumbers = expr.replace(/(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/g, ' ')
+  if (!ALLOWED_CHARS_PATTERN.test(withoutNumbers)) {
+    return NaN
+  }
+
+  const tokens = expr.match(/\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?|[-+*/()]/g) || []
+  if (tokens.length === 0) {
+    return NaN
+  }
+
+  let index = 0
+  const peek = () => tokens[index]
+
+  function parseFactor() {
+    const token = peek()
+    if (token === '-') {
+      index++
+      return -parseFactor()
+    }
+    if (token === '+') {
+      index++
+      return parseFactor()
+    }
+    if (token === '(') {
+      index++
+      const value = parseSum()
+      if (peek() !== ')') return NaN
+      index++
+      return value
+    }
+    const value = Number(token)
+    if (token === undefined || !NUMBER_PATTERN.test(token)) return NaN
+    index++
+    return value
+  }
+
+  function parseProduct() {
+    let value = parseFactor()
+    while (peek() === '*' || peek() === '/') {
+      const op = tokens[index++]
+      const rhs = parseFactor()
+      value = op === '*' ? value * rhs : value / rhs
+    }
+    return value
+  }
+
+  function parseSum() {
+    let value = parseProduct()
+    while (peek() === '+' || peek() === '-') {
+      const op = tokens[index++]
+      const rhs = parseProduct()
+      value = op === '+' ? value + rhs : value - rhs
+    }
+    return value
+  }
+
+  const result = parseSum()
+  if (index !== tokens.length) {
+    return NaN
+  }
+  return result
+}
+
 function safe(value, defaultValue) {
   return (value == undefined || isNaN(value)) ? defaultValue : value
 }
@@ -167,7 +258,7 @@ function colorScale(perc) {
 map.updateLayers = function() {
   const criteria = (document.getElementById('search-criteria').value || '')
 
-  document.cookie = `query=${criteria}; path=/`
+  writeQueryCookie(criteria)
 
   const features = vectorSource.getFeatures()
 
@@ -175,31 +266,7 @@ map.updateLayers = function() {
   var max = undefined
 
   features.forEach(feature=> {
-
-    var startRecord = false
-    var variableName = ''
-    var fullQuery = ''
-
-    criteria.split('').forEach(c => {
-      if (c === '$') {
-        startRecord = true
-        variableName = ''
-      } else if (startRecord && isVariableChar(c)) {
-        variableName = variableName.concat(c)
-      } else if (startRecord && !isVariableChar(c)) {
-        fullQuery = fullQuery.concat(feature.get(variableName)).concat(c)
-        startRecord = false
-        variableName = ''
-      } else {
-        fullQuery = fullQuery.concat(c)
-      }
-    })
-    
-    if (variableName !== '') {
-      fullQuery = fullQuery.concat(feature.get(variableName))
-    }
-
-    const score = eval(fullQuery)
+    const score = evaluateCriteria(criteria, (name) => feature.get(name))
     feature.score = Math.max(safe(score, 0), 0)
 
     min = Math.min(feature.score, safe(min, feature.score))
@@ -207,7 +274,7 @@ map.updateLayers = function() {
   })
 
   features.forEach(feature => {
-    feature.nscore = (feature.score - min) / (max - min)
+    feature.nscore = max === min ? 0 : (feature.score - min) / (max - min)
     feature.setStyle(colorScale(feature.nscore))
   })
 }
@@ -224,7 +291,7 @@ map.on('singleclick', function (evt) {
   const textarea = document.getElementById('info-bar')
   if (feature !== undefined) {
     const properties = Object.entries(feature.getProperties()).map(key => `${key[0]}=${key[1]}`).join('\n')
-    textarea.innerHTML = `score: ${feature.score} normilized: ${feature.nscore}\n\n${properties}`
+    textarea.textContent = `score: ${feature.score} normalized: ${feature.nscore}\n\n${properties}`
     textarea.hidden = false
     textarea.focus()
   } else {
@@ -232,10 +299,41 @@ map.on('singleclick', function (evt) {
   }
 })
 
+const overlay = new Overlay({
+  element: document.getElementById('popup'),
+  autoPan: {
+    animation: {
+      duration: 250,
+    },
+  },
+});
+map.addOverlay(overlay);
+
+//Instantiate with some options and add the Control
+var geocoder = new Geocoder('nominatim', {
+  provider: 'osm',
+  lang: 'en',
+  placeholder: 'Search for ...',
+  limit: 5,
+  debug: false,
+  autoComplete: true,
+  keepOpen: true
+});
+map.addControl(geocoder);
+  
+geocoder.on('addresschosen', function(evt){
+  var feature = evt.feature,
+      coord = evt.coordinate,
+      address = evt.address;
+
+  overlay.getElement().textContent = address.formatted;
+  overlay.setPosition(coord);
+});
+
 document.onkeyup  =  (event) => {
   if (event.key === "i") {
     const textarea = document.getElementById('info-bar')
-    textarea.innerHTML = vectorSource.getFeatures()
+    textarea.textContent = vectorSource.getFeatures()
                           .sort((a,b) => b.nscore - a.nscore)
                           .map(f => `${f.get("postinumeroalue")}, ${f.get("nimi")}, ${f.nscore}`)
                           .join('\n')
