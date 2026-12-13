@@ -54,6 +54,22 @@ function writeQueryCookie(value) {
   document.cookie = `query=${encodeURIComponent(value)}; path=/; max-age=31536000`
 }
 
+// The colour-range popover: closed on load, opened by #range-toggle, closed by
+// Escape or a second toggle click. State lives in the class `open` and in
+// `aria-expanded`: ol re-renders the control elements (wiping the `hidden`
+// attribute), so the class plus a display rule is what keeps them in sync.
+const FRESH_DOCUMENT = document.readyState === 'loading'
+let panelOpen = !FRESH_DOCUMENT
+
+function setRangeOpen(open) {
+  panelOpen = open
+  const panel = document.getElementById('range-panel')
+  const toggle = document.getElementById('range-toggle')
+  if (!panel || !toggle) return
+  panel.classList.toggle('open', open)
+  toggle.setAttribute('aria-expanded', String(open))
+}
+
 // One row holds the query textarea and the reset button as siblings: the row
 // is a full-width strip (.query-row), the textarea is absolutely centred at
 // 33% of the viewport and the button sits at the far right. Position CSS only.
@@ -71,18 +87,29 @@ class QueryControl extends Control {
     textarea.className = 'search-bar'
     textarea.setAttribute('aria-label', 'query formula')
 
+    const rangeToggle = document.createElement('button')
+    rangeToggle.type = 'button'
+    rangeToggle.id = 'range-toggle'
+    rangeToggle.textContent = 'range'
+    rangeToggle.className = 'range-toggle toolbar-button'
+    rangeToggle.setAttribute('aria-controls', 'range-panel')
+    rangeToggle.setAttribute('aria-expanded', 'false')
+
     const button = document.createElement('button')
     button.type = 'button'
     button.id = 'reset-query'
     button.textContent = 'reset'
-    button.className = 'reset-button'
+    button.className = 'reset-button toolbar-button'
 
-    row.append(textarea, button)
+    row.append(textarea, rangeToggle, button)
 
     super({
       element: row,
       target: options.target,
     })
+
+    // The button owns its state; the panel is updated by id, once it exists.
+    rangeToggle.addEventListener('click', () => setRangeOpen(!panelOpen))
 
     textarea.addEventListener('keydown', this.handleRotateNorth.bind(this), false)
 
@@ -201,7 +228,8 @@ class RangeControl extends Control {
     const options = opt_options || {}
 
     const panel = document.createElement('div')
-    panel.className = 'range-bar ol-unselectable ol-control'
+    panel.id = 'range-panel'
+    panel.className = 'range-panel ol-unselectable ol-control'
     panel.setAttribute('role', 'group')
     panel.setAttribute('aria-label', 'Score colour range')
 
@@ -296,13 +324,23 @@ class RangeControl extends Control {
       element: panel,
       target: options.target,
     })
+
+    // Escape closes the popover, anywhere on the page.
+    const onKeydown = (event) => {
+      if (event.key === 'Escape' && panelOpen) setRangeOpen(false)
+    }
+    document.addEventListener('keydown', onKeydown)
+    panel.addEventListener('ol-dispose', () => document.removeEventListener('keydown', onKeydown))
   }
 }
 
+// Info bar visibility: the textarea itself carries `hidden`, as before this
+// round. Escape closes it, anywhere on the page.
 class InfoBar extends Control {
 
   constructor(opt_options) {
     const options = opt_options || {}
+
     const textarea = document.createElement('textarea')
     textarea.id = 'info-bar'
     textarea.className = 'info-bar ol-unselectable ol-control'
@@ -313,6 +351,13 @@ class InfoBar extends Control {
       element: textarea,
       target: options.target,
     })
+
+    const onKeydown = (event) => {
+      const bar = document.getElementById('info-bar')
+      if (event.key === 'Escape' && bar && !bar.hidden) bar.hidden = true
+    }
+    document.addEventListener('keydown', onKeydown)
+    textarea.addEventListener('ol-dispose', () => document.removeEventListener('keydown', onKeydown))
   }
 }
 
@@ -355,6 +400,11 @@ const map = new Map({
     zoom: 13
   })
 })
+
+// After every control is attached: ol re-renders the control elements, so the
+// popover state (class `open` + `aria-expanded`) is written here, once, and the
+// panel is closed on load.
+setRangeOpen(false)
 
 const VARIABLE_PATTERN = /\$([A-Za-z0-9_]+)/g
 const NUMBER_PATTERN = /^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/

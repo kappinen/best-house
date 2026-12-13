@@ -11,38 +11,56 @@ html, body {
   width: 100%;
 }
 
-/* Score colour range: label + slider + value + − + / per row. */
-.range-bar {
-  bottom: 3.25em;
-  left: .5em;
-  display: grid;
+/* Score colour range: a popover under the right column (reset at top 0,
+   `range` at 1.75em), right-aligned and closed on load. */
+.range-panel {
+  position: absolute;
+  top: 4em;
+  right: .5em;
+  box-sizing: border-box;
+  display: none;
   grid-template-columns: auto auto auto auto auto;
-  justify-content: start;
+  justify-content: end;
   align-items: center;
   gap: 2px 4px;
   padding: 4px 6px;
-  max-width: 220px;
+  max-width: 240px;
   font: 12px/1.2 system-ui, sans-serif;
   color: #333;
+  background-color: rgba(255, 255, 255, 0.95);
+  border: 1px solid #858e9a;
+  border-radius: 4px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
 }
 
-.range-bar label {
+.range-panel[hidden] {
+  display: none;
+}
+
+.range-panel.open {
+  display: grid;
+}
+
+.range-panel label {
   margin: 0;
 }
 
-.range-bar input[type="range"] {
+.range-panel input[type="range"] {
   width: 84px;
   height: 20px;
   margin: 0;
   accent-color: #1d4ed8;
 }
 
-.range-bar input[type="range"]:focus-visible {
+.range-panel input[type="range"]:focus-visible {
   outline: 2px solid #1d4ed8;
   outline-offset: 2px;
 }
 
-.range-bar input[type="number"] {
+/* The value field is `type="text"` (browser-safe typing, D-015) — target the
+   real field, not `[type="number"]`, or it renders full width and blows the
+   240px cap. */
+.range-panel input[type="text"] {
   width: 4.5ch;
   height: 20px;
   margin: 0;
@@ -53,14 +71,14 @@ html, body {
   border-radius: 4px;
 }
 
-.range-bar input[type="number"]:focus-visible {
+.range-panel input[type="text"]:focus-visible {
   outline: 2px solid #1d4ed8;
   outline-offset: 2px;
 }
 
 /* − / + steppers for one handle. Two classes beat ol's `.ol-control button`
    (0-1-1) so the translucent background and 20px box actually apply. */
-.range-bar .range-step {
+.range-panel .range-step {
   display: inline-block;
   width: 20px;
   height: 20px;
@@ -75,11 +93,11 @@ html, body {
   cursor: pointer;
 }
 
-.range-bar .range-step:hover {
+.range-panel .range-step:hover {
   background-color: rgba(255, 255, 255, 0.9);
 }
 
-.range-bar .range-step:focus-visible {
+.range-panel .range-step:focus-visible {
   outline: 2px solid #1d4ed8;
   outline-offset: 2px;
 }
@@ -95,21 +113,33 @@ html, body {
   background: none;
 }
 
-/* Reset query + colour range: far right of the query row, on the same line
-   as the formula. Positioned here, not by a separate control.
-   Two classes beat ol's `.ol-control button` (0-1-1) so the translucent
-   background actually wins. The button keeps its 24px height and is pinned
-   to the row top (centre 12px vs the formula's 13.5px): centring it with
-   `top: 50%` would push 1.5px above the viewport edge. */
-.ol-control .reset-button {
+/* Toolbar button: reset and range share every visual declaration so the two
+   cannot drift. Both are absolutely placed in the top-right column; only the
+   row (`top`) differs. Two classes beat ol's `.ol-control button` (0-1-1) so
+   the translucent background actually wins. Reset stays pinned to the row top
+   (top 0, 24px high); range is the second row. */
+.ol-control .toolbar-button {
   position: absolute;
   right: .5em;
-  top: 0;
-  white-space: nowrap;
-  min-width: 44px;
+  /* ol's `.ol-control button` sets height/width 1.375em, line-height .4em,
+     margin 1px, display block: all four fight the label's centring. Reset them
+     explicitly and centre the text in the box. */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  /* Fixed box: the label length must not change the size, so reset and range
+     are the same 56x24 and the right-aligned column stays flush. */
+  height: 24px;
+  width: 56px;
+  min-width: 56px;
   min-height: 24px;
+  margin: 0;
   padding: 2px 8px;
-  font: 12px/1.2 system-ui, sans-serif;
+  font: 12px/1 system-ui, sans-serif;
+  line-height: 1;
+  text-align: center;
+  white-space: nowrap;
   color: #333;
   background-color: rgba(255, 255, 255, 0.45);
   border: 1px solid #858e9a;
@@ -117,13 +147,21 @@ html, body {
   cursor: pointer;
 }
 
-.ol-control .reset-button:hover {
+.ol-control .toolbar-button:hover {
   background-color: rgba(255, 255, 255, 0.65);
 }
 
-.ol-control .reset-button:focus-visible {
+.ol-control .toolbar-button:focus-visible {
   outline: 2px solid #1d4ed8;
   outline-offset: 2px;
+}
+
+.ol-control .reset-button {
+  top: 1px;
+}
+
+.ol-control .range-toggle {
+  top: 2.5em;
 }
 
 /* Geocoder on the query row. The container's classList is exactly
