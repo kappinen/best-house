@@ -11,16 +11,17 @@ html, body {
   width: 100%;
 }
 
-/* Score colour range: two handles, stacked label + slider per row. */
+/* Score colour range: label + slider + value + − + / per row. */
 .range-bar {
   bottom: 3.25em;
   left: .5em;
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto auto auto auto auto;
+  justify-content: start;
   align-items: center;
-  gap: 2px 6px;
+  gap: 2px 4px;
   padding: 4px 6px;
-  max-width: 180px;
+  max-width: 220px;
   font: 12px/1.2 system-ui, sans-serif;
   color: #333;
 }
@@ -30,7 +31,7 @@ html, body {
 }
 
 .range-bar input[type="range"] {
-  width: 96px;
+  width: 84px;
   height: 20px;
   margin: 0;
   accent-color: #1d4ed8;
@@ -55,4 +56,186 @@ html, body {
 .range-bar input[type="number"]:focus-visible {
   outline: 2px solid #1d4ed8;
   outline-offset: 2px;
+}
+
+/* − / + steppers for one handle. Two classes beat ol's `.ol-control button`
+   (0-1-1) so the translucent background and 20px box actually apply. */
+.range-bar .range-step {
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  font: 12px/1 system-ui, sans-serif;
+  color: #333;
+  background-color: rgba(255, 255, 255, 0.7);
+  border: 1px solid #858e9a;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.range-bar .range-step:hover {
+  background-color: rgba(255, 255, 255, 0.9);
+}
+
+.range-bar .range-step:focus-visible {
+  outline: 2px solid #1d4ed8;
+  outline-offset: 2px;
+}
+
+/* Query row: full-width strip at the top. It is only a container — the
+   formula (.search-bar, index.html) is absolutely centred at 33vw and the
+   reset button sits at the far right, so the two never fight for space. */
+.query-row {
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 21px;
+  background: none;
+}
+
+/* Reset query + colour range: far right of the query row, on the same line
+   as the formula. Positioned here, not by a separate control.
+   Two classes beat ol's `.ol-control button` (0-1-1) so the translucent
+   background actually wins. The button keeps its 24px height and is pinned
+   to the row top (centre 12px vs the formula's 13.5px): centring it with
+   `top: 50%` would push 1.5px above the viewport edge. */
+.ol-control .reset-button {
+  position: absolute;
+  right: .5em;
+  top: 0;
+  white-space: nowrap;
+  min-width: 44px;
+  min-height: 24px;
+  padding: 2px 8px;
+  font: 12px/1.2 system-ui, sans-serif;
+  color: #333;
+  background-color: rgba(255, 255, 255, 0.45);
+  border: 1px solid #858e9a;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.ol-control .reset-button:hover {
+  background-color: rgba(255, 255, 255, 0.65);
+}
+
+.ol-control .reset-button:focus-visible {
+  outline: 2px solid #1d4ed8;
+  outline-offset: 2px;
+}
+
+/* Geocoder on the query row. The container's classList is exactly
+   `ol-geocoder gcd-gl-container` (the `ol-control` class is on the child
+   toggle), and the bundler hoists ol-geocoder's `top: 4.875em` after this
+   file. `body .ol-geocoder.gcd-gl-container` (0-2-1) outranks its 0-2-0
+   on element count, so order no longer matters. Top 0 keeps the 31.5px
+   toggle fully inside the viewport. */
+body .ol-geocoder.gcd-gl-container {
+  top: 0;
+  left: .5em;
+}
+
+/* Row rhythm at the viewport top: the 31.5px geocoder toggle and the 24px
+   reset button are pinned to top 0, so the 21px formula drops 1px to sit
+   level with both (centre 16 vs the geocoder's 15.75). Nothing is clipped. */
+.search-bar {
+  top: 1px;
+} 
+
+/* Help button: right column, directly under the zoom widget, same 28px box.
+   `.help-button` is the .ol-control node itself, so style it with the node's
+   own classes (`ol-control.help-button`, 0-2-0) — a descendant selector
+   would never match, and 0-2-0 also beats ol's `.ol-control button`. */
+.ol-control.help-button {
+  position: absolute;
+  right: .5em;
+  bottom: 1.25em;
+  width: 28px;
+  height: 28px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  font: 600 16px/1 system-ui, sans-serif;
+  color: #333;
+  background-color: rgba(255, 255, 255, 0.7);
+  border: 1px solid #858e9a;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.ol-control.help-button:hover {
+  background-color: rgba(255, 255, 255, 0.9);
+}
+
+.ol-control.help-button:focus-visible {
+  outline: 2px solid #1d4ed8;
+  outline-offset: 2px;
+}
+
+/* Attribution stays in the bottom strip. The element carries `.ol-attribution`
+   AND `.ol-uncollapsible` (whose 0-2-0 `right: 0; bottom: 0` wins over a
+   plain `.ol-attribution` rule), so every override here uses 0-3-0 and keeps
+   the right-hand 44px column free for the help button. */
+.ol-viewport .ol-attribution.ol-uncollapsible {
+  right: 0;
+  bottom: 0;
+  padding-right: 44px !important;
+  max-width: 100%;
+}
+
+/* ol renders the licence list in an inline `li` run; let it wrap inside the
+   padded box so it can never reach under the help button. */
+.ol-viewport .ol-attribution.ol-uncollapsible ul {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Zoom + / −: stacked bottom-right, above the attribution strip
+   (attribution sits at bottom: .5em; right: .5em).
+   NOTE: `zoom-buttons` IS the .ol-control element, so a descendant
+   selector `.ol-control .zoom-buttons` never matches. Same node = use
+   `.ol-control.zoom-buttons` (0-2-0), which also beats `.ol-control`. */
+.ol-control.zoom-buttons {
+  right: .5em;
+  bottom: 3.25em;
+  padding: 0;
+  overflow: hidden;
+}
+
+#zoom-in,
+#zoom-out {
+  display: block;
+  width: 28px;
+  height: 28px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  font: 600 16px/1 system-ui, sans-serif;
+  color: #333;
+  background-color: rgba(255, 255, 255, 0.7);
+  border: 1px solid #858e9a;
+  cursor: pointer;
+}
+
+.ol-control #zoom-in {
+  border-radius: 4px 4px 0 0;
+  border-bottom: none;
+}
+
+.ol-control #zoom-out {
+  border-radius: 0 0 4px 4px;
+}
+
+/* Id + two classes so ol's `.ol-control button` (0-1-1) loses. */
+.ol-control.zoom-buttons #zoom-in:hover,
+.ol-control.zoom-buttons #zoom-out:hover {
+  background-color: rgba(255, 255, 255, 0.9);
+}
+
+.ol-control.zoom-buttons #zoom-in:focus-visible,
+.ol-control.zoom-buttons #zoom-out:focus-visible {
+  outline: 2px solid #1d4ed8;
+  outline-offset: -2px;
 }

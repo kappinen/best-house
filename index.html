@@ -3,15 +3,20 @@
   <head>
     <meta charset="UTF-8" />
    <style>
-    .help-button {
-      bottom: .5em;
-      left: .5em;
-    }
+    /* The help button sits in the right column (style.css), under zoom. */
+    /* The row is full-width and static for children (see .query-row).
+       The formula is exactly 33vw, centred in the viewport, height 21px. */
     .search-bar {
-      right: .5em;
-      top: .5em;
-      resize: none;
+      position: absolute;
+      left: 50%;
+      top: 0;
+      transform: translateX(-50%);
+      /* Base width is exactly 33% of the initial containing block = the
+         viewport, same as before D-018. The cap only bites on a very narrow
+         viewport, keeping the box off the far-right reset button. */
       width: 33%;
+      max-width: calc(100% - 2 * .5em - 44px - .35em);
+      resize: none;
       height: 21px;
       color: black;
       background-color: rgba(255, 255, 255, 0.7) !important

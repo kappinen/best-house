@@ -31,6 +31,15 @@ olproj4.register(proj4)
 // Ylämpä tuloluokka: ($tr_hy_tul) / $tr_kuty
 // ($ko_yliop + $ko_yl_kork) / $ko_ika18y
 
+// The one default query. Used by the QueryControl and by the reset button.
+const DEFAULT_QUERY = '($ko_yliop + $ko_yl_kork) / $ko_ika18y'
+
+// The one default colour range. Used by RangeControl init and by the reset button.
+const DEFAULT_RANGE = Object.freeze({ worst: 0, best: 1 })
+
+// One − / + step of the colour range handles.
+const RANGE_STEP = 0.05
+
 function readQueryCookie() {
   const match = document.cookie.match(/(?:^|;\s*)query=([^;]*)/)
   if (!match) return undefined
@@ -45,29 +54,111 @@ function writeQueryCookie(value) {
   document.cookie = `query=${encodeURIComponent(value)}; path=/; max-age=31536000`
 }
 
+// One row holds the query textarea and the reset button as siblings: the row
+// is a full-width strip (.query-row), the textarea is absolutely centred at
+// 33% of the viewport and the button sits at the far right. Position CSS only.
 class QueryControl extends Control {
-  
+
   constructor(opt_options) {
     const options = opt_options || {}
 
+    const row = document.createElement('div')
+    row.className = 'query-row ol-unselectable ol-control'
+
     const textarea = document.createElement('textarea')
     textarea.id = 'search-criteria'
-    textarea.innerHTML = readQueryCookie() ?? options.query
-    textarea.className = 'search-bar ol-unselectable ol-control'
+    textarea.value = readQueryCookie() ?? options.query
+    textarea.className = 'search-bar'
+    textarea.setAttribute('aria-label', 'query formula')
+
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.id = 'reset-query'
+    button.textContent = 'reset'
+    button.className = 'reset-button'
+
+    row.append(textarea, button)
 
     super({
-      element: textarea,
+      element: row,
       target: options.target,
     })
 
     textarea.addEventListener('keydown', this.handleRotateNorth.bind(this), false)
+
+    button.addEventListener('click', () => {
+      const textarea = document.getElementById('search-criteria')
+      const map = this.getMap()
+      if (textarea && map) {
+        textarea.value = DEFAULT_QUERY
+        // updateLayers reads the textarea, writes the query cookie and recolours.
+        map.updateLayers()
+      }
+      reset()
+      // updateLayers only recolours when the range elements exist; this
+      // second pass makes the range+formula result explicit.
+      applyRange()
+    })
   }
 
   handleRotateNorth(event) {
     if(event.key === 'Enter'){
       event.preventDefault()
-      this.getMap().updateLayers()
+      const map = this.getMap()
+      if (map) map.updateLayers()
     }  
+  }
+}
+
+// Puts both sliders and both number boxes back on DEFAULT_RANGE.
+function reset() {
+  for (const [sliderId, numId, value] of [
+    ['range-worst', 'range-worst-value', DEFAULT_RANGE.worst],
+    ['range-best', 'range-best-value', DEFAULT_RANGE.best],
+  ]) {
+    const slider = document.getElementById(sliderId)
+    const num = document.getElementById(numId)
+    if (slider) slider.value = String(value)
+    if (num) num.value = String(value)
+  }
+}
+
+// Two stacked zoom buttons pinned bottom-right, above the attribution strip.
+// The click reads the view from the map that owns this control.
+class ZoomButtons extends Control {
+  constructor(opt_options) {
+    const options = opt_options || {}
+
+    const panel = document.createElement('div')
+    panel.className = 'zoom-buttons ol-unselectable ol-control'
+    panel.setAttribute('role', 'group')
+    panel.setAttribute('aria-label', 'zoom')
+
+    const make = (delta, label, text) => {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.id = label === 'zoom in' ? 'zoom-in' : 'zoom-out'
+      button.textContent = text
+      button.className = 'zoom-button'
+      button.setAttribute('aria-label', label)
+      // View owns the zoom; ignore while an animation is running so a
+      // double click cannot queue two steps.
+      button.addEventListener('click', () => {
+        const view = this.getMap()?.getView()
+        if (!view || view.getAnimating()) return
+        const current = view.getZoom() ?? 0
+        const next = Math.min(Math.max(current + delta, view.getMinZoom()), view.getMaxZoom())
+        view.animate({ zoom: next })
+      })
+      return button
+    }
+
+    panel.append(make(1, 'zoom in', '+'), make(-1, 'zoom out', '−'))
+
+    super({
+      element: panel,
+      target: options.target,
+    })
   }
 }
 
@@ -78,6 +169,7 @@ class HelpDocument extends Control {
     const button = document.createElement('button');
     button.innerHTML = '?';
     button.className = 'help-button ol-unselectable ol-control';
+    button.setAttribute('aria-label', 'open Paavo variable reference');
 
     super({
       element: button,
@@ -88,8 +180,8 @@ class HelpDocument extends Control {
   }
 
   getHelp() {
-    const url = "https://www.stat.fi/static/media/uploads/tup/paavo/paavo2022_pitkakuvaus_fi.pdf"
-    window.open(url, '_blank').focus();
+    const url = "https://media.stat.fi/A7H6ohk0S8qafyCM4bfDaz/cmlt7369qn7nx06vzp7h3ka26"
+    window.open(url, '_blank', 'noopener').focus();
   }
 }
 
@@ -110,6 +202,7 @@ class RangeControl extends Control {
 
     const panel = document.createElement('div')
     panel.className = 'range-bar ol-unselectable ol-control'
+    panel.setAttribute('role', 'group')
     panel.setAttribute('aria-label', 'Score colour range')
 
     const worst = document.createElement('input')
@@ -118,7 +211,7 @@ class RangeControl extends Control {
     worst.min = '0'
     worst.max = '1'
     worst.step = '0.01'
-    worst.value = '0'
+    worst.value = String(DEFAULT_RANGE.worst)
     worst.setAttribute('aria-label', 'worst score')
 
     const best = document.createElement('input')
@@ -127,7 +220,7 @@ class RangeControl extends Control {
     best.min = '0'
     best.max = '1'
     best.step = '0.01'
-    best.value = '1'
+    best.value = String(DEFAULT_RANGE.best)
     best.setAttribute('aria-label', 'best score')
 
     for (const [input, text, numId] of [[worst, 'worst', 'range-worst-value'], [best, 'best', 'range-best-value']]) {
@@ -147,6 +240,24 @@ class RangeControl extends Control {
       num.setAttribute('aria-label', `${text} score value`)
 
       panel.append(label, input, num)
+
+      // − / + steppers: the slider stays the source of truth, so a step is
+      // the same write path as dragging it. Ends are no-ops, never errors.
+      for (const [delta, sign, name] of [[-1, '−', 'decrease'], [1, '+', 'increase']]) {
+        const stepper = document.createElement('button')
+        stepper.type = 'button'
+        stepper.id = `range-${text}-${delta < 0 ? 'dec' : 'inc'}`
+        stepper.textContent = sign
+        stepper.className = 'range-step'
+        stepper.setAttribute('aria-label', `${name} ${text} score`)
+        stepper.addEventListener('click', () => {
+          const next = Math.min(Math.max(Number(input.value) + delta * RANGE_STEP, 0), 1)
+          input.value = String(next)
+          num.value = String(next)
+          applyRange()
+        })
+        panel.append(stepper)
+      }
 
       // Slider is the source of truth; the number only mirrors it.
       input.addEventListener('input', () => {
@@ -230,7 +341,7 @@ const vectorLayer = new VectorLayer({
 })
 
 const map = new Map({
-  controls: defaultControls().extend([new QueryControl({query: '($ko_yliop + $ko_yl_kork) / $ko_ika18y'}), new HelpDocument(), new InfoBar(), new RangeControl()]),
+  controls: defaultControls({ zoom: false }).extend([new QueryControl({query: DEFAULT_QUERY}), new HelpDocument(), new InfoBar(), new RangeControl(), new ZoomButtons()]),
   layers: [
     new TileLayer({
       source: new OSM(),
